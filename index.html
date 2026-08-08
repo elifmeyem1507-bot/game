@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Flappy Bunny</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body {
+            background-color: #202124;
+            color: #e8eaed;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            user-select: none;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+
+        .game-container {
+            width: 100%;
+            max-width: 360px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 10px;
+        }
+
+        .score-board {
+            width: 100%;
+            text-align: right;
+            font-family: monospace;
+            font-size: 1.2rem;
+            color: #9aa0a6;
+            margin-bottom: 8px;
+            letter-spacing: 2px;
+        }
+
+        canvas {
+            background-color: #171717;
+            border: 2px solid #5f6368;
+            border-radius: 8px;
+            display: block;
+            width: 100%;
+            max-height: 70vh;
+            object-fit: contain;
+        }
+
+        .instructions {
+            margin-top: 12px;
+            color: #9aa0a6;
+            font-size: 0.95rem;
+            height: 20px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-container">
+        <div class="score-board">HI <span id="high-score">00000</span> &nbsp; <span id="score">00000</span></div>
+        <canvas id="gameCanvas" width="320" height="480"></canvas>
+        <div class="instructions" id="status-text">Oynamak için dokun</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+        const highScoreElement = document.getElementById('high-score');
+        const statusText = document.getElementById('status-text');
+
+        let isPlaying = false;
+        let score = 0;
+        let highScore = 0;
+        let animationFrameId;
+        let frameCount = 0;
+        const gameSpeed = 2;
+
+        const bird = {
+            x: 60,
+            y: 240,
+            size: 12,
+            velocityY: 0,
+            gravity: 0.38,
+            jumpPower: -6.2,
+
+            draw() {
+                ctx.fillStyle = '#e8eaed';
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#ffb6c1';
+                ctx.fillRect(this.x - 6, this.y - 18, 4, 9);
+                ctx.fillRect(this.x + 2, this.y - 18, 4, 9);
+            },
+
+            update() {
+                this.velocityY += this.gravity;
+                this.y += this.velocityY;
+
+                if (this.y + this.size > canvas.height) {
+                    this.y = canvas.height - this.size;
+                    gameOver();
+                }
+                if (this.y - this.size < 0) {
+                    this.y = this.size;
+                    this.velocityY = 0;
+                }
+            },
+
+            jump() {
+                this.velocityY = this.jumpPower;
+            }
+        };
+
+        let pipes = [];
+        const pipeGap = 120;
+        const pipeWidth = 45;
+        const pipeSpawnInterval = 110;
+
+        class Pipe {
+            constructor() {
+                this.x = canvas.width;
+                const minHeight = 50;
+                const maxHeight = canvas.height - pipeGap - minHeight;
+                this.topHeight = Math.floor(Math.random() * (maxHeight - minHeight + 1)) + minHeight;
+                this.bottomY = this.topHeight + pipeGap;
+                this.passed = false;
+            }
+
+            draw() {
+                ctx.fillStyle = '#57bb8a';
+                
+                ctx.fillRect(this.x, 0, pipeWidth, this.topHeight);
+                ctx.fillStyle = '#72d5a3';
+                ctx.fillRect(this.x - 3, this.topHeight - 12, pipeWidth + 6, 12);
+
+                ctx.fillStyle = '#57bb8a';
+                ctx.fillRect(this.x, this.bottomY, pipeWidth, canvas.height - this.bottomY);
+                ctx.fillStyle = '#72d5a3';
+                ctx.fillRect(this.x - 3, this.bottomY, pipeWidth + 6, 12);
+            }
+
+            update() {
+                this.x -= gameSpeed;
+            }
+        }
+
+        function checkCollision(b, p) {
+            const inPipeX = b.x + b.size > p.x && b.x - b.size < p.x + pipeWidth;
+            const hitTop = b.y - b.size < p.topHeight;
+            const hitBottom = b.y + b.size > p.bottomY;
+
+            return inPipeX && (hitTop || hitBottom);
+        }
+
+        function padScore(s) {
+            return String(Math.floor(s)).padStart(5, '0');
+        }
+
+        function gameLoop() {
+            if (!isPlaying) return;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            frameCount++;
+            if (frameCount % pipeSpawnInterval === 0) {
+                pipes.push(new Pipe());
+            }
+
+            bird.update();
+            bird.draw();
+
+            for (let i = pipes.length - 1; i >= 0; i--) {
+                pipes[i].update();
+                pipes[i].draw();
+
+                if (checkCollision(bird, pipes[i])) {
+                    gameOver();
+                    return;
+                }
+
+                if (!pipes[i].passed && pipes[i].x + pipeWidth < bird.x) {
+                    pipes[i].passed = true;
+                    score += 1;
+                    scoreElement.innerText = padScore(score);
+                }
+
+                if (pipes[i].x + pipeWidth < 0) {
+                    pipes.splice(i, 1);
+                }
+            }
+
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        function handleAction(e) {
+            if (e && e.type === 'keydown' && e.code !== 'Space' && e.code !== 'ArrowUp') return;
+            if (e && e.cancelable) e.preventDefault();
+
+            if (!isPlaying) {
+                startGame();
+            } else {
+                bird.jump();
+            }
+        }
+
+        function startGame() {
+            isPlaying = true;
+            score = 0;
+            frameCount = 0;
+            scoreElement.innerText = padScore(score);
+            pipes = [];
+            bird.y = 240;
+            bird.velocityY = 0;
+            statusText.style.visibility = 'hidden';
+
+            pipes.push(new Pipe());
+            gameLoop();
+        }
+
+        function gameOver() {
+            isPlaying = false;
+            cancelAnimationFrame(animationFrameId);
+            if (score > highScore) {
+                highScore = score;
+                highScoreElement.innerText = padScore(highScore);
+            }
+            
+            statusText.innerText = 'Yeniden başlamak için dokun';
+            statusText.style.visibility = 'visible';
+        }
+
+        window.addEventListener('touchstart', handleAction, { passive: false });
+        window.addEventListener('mousedown', (e) => {
+            if (e.button === 0) handleAction(e);
+        });
+        window.addEventListener('keydown', handleAction);
+    </script>
+</body>
+</html>
